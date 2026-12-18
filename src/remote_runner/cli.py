@@ -1,12 +1,12 @@
 # src/remote_runner/cli.py
 import argparse
-import fcntl
+import os
 import posixpath
 import sys
 import time
 from pathlib import Path
 
-from remote_runner import __version__
+from remote_runner import __version__, locking
 from remote_runner.config import load_config
 from remote_runner.sync import (
     rsync_to,
@@ -26,7 +26,16 @@ EXIT_SYNC = 2
 EXIT_CONN = 3
 EXIT_LOCK = 4
 
-LOCK_PATH = Path("~/.cache/remote-runner/lock")
+
+def _default_lock_path() -> Path:
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
+    return base / "remote-runner" / "lock"
+
+
+LOCK_PATH = _default_lock_path()
 
 
 def parse_args(argv=None):
@@ -76,15 +85,7 @@ def _cmd_init(argv):
 
 
 def acquire_lock():
-    path = LOCK_PATH.expanduser()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    f = open(path, "w")
-    try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        f.close()
-        return None
-    return f
+    return locking.acquire(LOCK_PATH.expanduser())
 
 
 def _run(
@@ -158,7 +159,17 @@ def _run(
     return EXIT_OK
 
 
+def _configure_stdio() -> None:
+    """Windows 控制台/重定向下，输出 UTF-8 内容可能编码失败；用 replace 兜底。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None):
+    _configure_stdio()
     if argv is None:
         argv = sys.argv[1:]
     if argv and Path(argv[0]).name.startswith("remote-runner"):
@@ -220,7 +231,7 @@ def main(argv=None):
             args.no_fetch, args.quiet, args.nosync, args.interactive,
         )
     finally:
-        lock.close()
+        locking.release(lock)
 
 
 if __name__ == "__main__":

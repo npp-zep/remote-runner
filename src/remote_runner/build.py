@@ -36,6 +36,11 @@ def run_remote(
     cmd = _ssh_cmd(host, port, remote_cmd, tty=interactive)
 
     if interactive:
+        if not sys.stdin.isatty():
+            print(
+                "警告: stdin 不是终端，-t 可能无法分配 tty（换用真终端窗口）",
+                file=sys.stderr,
+            )
         # 继承终端，不捕获，不写日志（pty 控制字符会污染日志）
         try:
             rc = subprocess.call(cmd)
@@ -49,6 +54,8 @@ def run_remote(
         proc = subprocess.Popen(
             cmd,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             bufsize=1,
@@ -56,7 +63,7 @@ def run_remote(
     except FileNotFoundError:
         raise BuildError(-1, log_file)
 
-    with log_file.open("w", encoding="utf-8") as lf:
+    with log_file.open("w", encoding="utf-8", newline="\n") as lf:
         assert proc.stdout is not None
         for line in proc.stdout:
             lf.write(line)

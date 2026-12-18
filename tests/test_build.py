@@ -108,6 +108,32 @@ def test_run_remote_creates_log_dir(tmp_path):
     assert log.exists()
 
 
+def test_run_remote_popen_uses_utf8_encoding(tmp_path):
+    """Windows 下 text 模式默认走 locale 编码，必须显式 UTF-8 + replace。"""
+    log = tmp_path / "b.log"
+    with patch(
+        "remote_runner.build.subprocess.Popen",
+        return_value=fake_popen([]),
+    ) as p:
+        run_remote("h", "/w", "make", log)
+    kwargs = p.call_args[1]
+    assert kwargs["encoding"] == "utf-8"
+    assert kwargs["errors"] == "replace"
+
+
+def test_run_remote_log_written_utf8_no_crlf(tmp_path):
+    """日志文件固定 UTF-8、LF 换行，避免 Windows CRLF 混杂。"""
+    log = tmp_path / "b.log"
+    with patch(
+        "remote_runner.build.subprocess.Popen",
+        return_value=fake_popen(["中文\n", "第二行\n"]),
+    ):
+        run_remote("h", "/w", "make", log)
+    raw = log.read_bytes()
+    assert raw == "中文\n第二行\n".encode("utf-8")
+    assert b"\r\n" not in raw
+
+
 def test_run_remote_interactive_uses_tty_and_call(tmp_path):
     log = tmp_path / "b.log"
     with patch(

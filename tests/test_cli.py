@@ -1,11 +1,12 @@
 # tests/test_cli.py
 from pathlib import Path
 
-import fcntl
 import pytest
 
+from remote_runner import locking
 from remote_runner.cli import (
     main,
+    acquire_lock,
     EXIT_OK,
     EXIT_BUILD,
     EXIT_SYNC,
@@ -405,13 +406,12 @@ def test_success_returns_ok(tmp_path, isolated_lock):
 
 def test_lock_prevents_concurrent_run(tmp_path, isolated_lock):
     cfg = write_cfg(tmp_path)
-    holder = open(isolated_lock, "w")
+    holder = acquire_lock()
     try:
-        fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert holder is not None
         assert main(["--config", str(cfg)]) == EXIT_LOCK
     finally:
-        fcntl.flock(holder, fcntl.LOCK_UN)
-        holder.close()
+        locking.release(holder)
 
 
 def test_lock_released_after_run(tmp_path, isolated_lock):

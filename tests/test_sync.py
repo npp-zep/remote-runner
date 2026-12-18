@@ -25,6 +25,11 @@ def fake_run(returncode=0, stderr="", stdout=""):
     return m
 
 
+def _posix(p) -> str:
+    """与 sync._to_rsync_path 一致：本地路径转正斜杠，便于跨平台断言。"""
+    return str(p).replace("\\", "/")
+
+
 def test_rsync_builds_correct_command():
     with patch("remote_runner.sync.subprocess.run", return_value=fake_run()) as p:
         rsync_to("user@host", "/local", "/tmp/rb", [".git", "build"])
@@ -58,6 +63,15 @@ def test_rsync_omits_port_for_22():
         rsync_to("user@host", "/local", "/tmp/rb", [], port=22)
     args = p.call_args[0][0]
     assert "-e" not in args
+
+
+def test_rsync_passes_utf8_encoding():
+    """subprocess.run 必须显式 UTF-8 + replace，避免 Windows 上 stderr 乱码/抛错。"""
+    with patch("remote_runner.sync.subprocess.run", return_value=fake_run()) as p:
+        rsync_to("user@host", "/local", "/tmp/rb", [])
+    kwargs = p.call_args[1]
+    assert kwargs["encoding"] == "utf-8"
+    assert kwargs["errors"] == "replace"
 
 
 def test_resolve_remote_home_returns_stdout():
@@ -186,9 +200,14 @@ def test_fetch_artifacts_builds_command(tmp_path):
     calls = p.call_args_list
     assert len(calls) == 2
     cmd1 = calls[0][0][0]
-    assert cmd1 == ["rsync", "-az", "user@host:/tmp/rb/out", str(tmp_path / "out")]
+    assert cmd1 == ["rsync", "-az", "user@host:/tmp/rb/out", _posix(tmp_path / "out")]
     cmd2 = calls[1][0][0]
-    assert cmd2 == ["rsync", "-az", "user@host:/tmp/rb/bin/app", str(tmp_path / "bin/app")]
+    assert cmd2 == [
+        "rsync",
+        "-az",
+        "user@host:/tmp/rb/bin/app",
+        _posix(tmp_path / "bin/app"),
+    ]
 
 
 def test_fetch_artifacts_raises_on_failure(tmp_path):

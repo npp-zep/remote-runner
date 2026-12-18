@@ -1,4 +1,5 @@
 # src/remote_runner/sync.py
+import os
 import shlex
 import subprocess
 from pathlib import Path
@@ -6,6 +7,24 @@ from pathlib import Path
 
 class SyncError(Exception):
     pass
+
+
+def _to_rsync_path(p: str) -> str:
+    """Windows 的反斜杠会被 rsync 当作转义符，统一转成正斜杠。
+
+    POSIX 上原样返回，保证 /local 这类字面路径不被改写。
+    """
+    return p.replace("\\", "/") if os.name == "nt" else p
+
+
+def _run_proc(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        cmd,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+    )
 
 
 def _ssh_args(host: str, port: int) -> list[str]:
@@ -19,9 +38,9 @@ def _ssh_args(host: str, port: int) -> list[str]:
 def _run_ssh(host: str, port: int, remote_cmd: str) -> subprocess.CompletedProcess:
     cmd = _ssh_args(host, port) + [remote_cmd]
     try:
-        return subprocess.run(cmd, text=True, capture_output=True)
+        return _run_proc(cmd)
     except FileNotFoundError:
-        raise SyncError("找不到 ssh，请先安装：apk add openssh-client")
+        raise SyncError("找不到 ssh，请先安装 OpenSSH 客户端（Windows 10+ 自带）")
 
 
 def resolve_remote_home(host: str, port: int = 22) -> str:
@@ -52,11 +71,12 @@ def rsync_to(
     cmd = ["rsync", "-az", "--delete", "--partial", *ex_args]
     if port != 22:
         cmd += ["-e", f"ssh -p {port}"]
-    cmd += [f"{local}/", f"{host}:{remote_tmp}/"]
+    src = _to_rsync_path(local)
+    cmd += [f"{src}/", f"{host}:{remote_tmp}/"]
     try:
-        r = subprocess.run(cmd, text=True, capture_output=True)
+        r = _run_proc(cmd)
     except FileNotFoundError:
-        raise SyncError("找不到 rsync，请先安装：apk add rsync")
+        raise SyncError("找不到 rsync，请先安装（Windows 推荐 MSYS2 或 cwRsync）")
     if r.returncode != 0:
         raise SyncError(r.stderr.strip() or f"rsync 退出码 {r.returncode}")
 
@@ -99,7 +119,6 @@ def chmod_executables(
         f"(chmod +x {quoted} 2>/dev/null || true)"
     )
     r = _run_ssh(host, port, script)
-    # 2>/dev/null || true 让 chmod 失败不暴露，但 cd 失败仍会返回非零
     if r.returncode != 0:
         raise SyncError(r.stderr.strip() or f"chmod +x 失败（退出码 {r.returncode}）")
 
@@ -115,11 +134,11 @@ def fetch_artifacts(
         cmd = ["rsync", "-az"]
         if port != 22:
             cmd += ["-e", f"ssh -p {port}"]
-        cmd += [remote_src, str(local_dst)]
+        cmd += [remote_src, _to_rsync_path(str(local_dst))]
         try:
-            r = subprocess.run(cmd, text=True, capture_output=True)
+            r = _run_proc(cmd)
         except FileNotFoundError:
-            raise SyncError("找不到 rsync，请先安装：apk add rsync")
+            raise SyncError("找不到 rsync，请先安装（Windows 推荐 MSYS2 或 cwRsync）")
         if r.returncode != 0:
             raise SyncError(
                 r.stderr.strip() or f"回传 {rel} 失败（退出码 {r.returncode}）"

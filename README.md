@@ -9,6 +9,17 @@ remote-runner
 适用于：手机/平板上的 Acode、Termux 等环境，本地缺 JDK、GCC、Node 等工具链，
 但有一台能 SSH 的远程机器（或同一台设备的 Termux sshd）可用。
 
+Windows 本地说明
+----------------
+
+- 远端必须是 POSIX（远端脚本用 sh：cd / mkdir / mv / chmod / rm）。
+- workdir 等远端路径仍写 POSIX 风格（如 ~/tmp/remote-build），与本地无关。
+- 本地路径由工具自动把反斜杠转成正斜杠再交给 rsync，无需手工处理。
+- 锁文件默认位于 %LOCALAPPDATA%\remote-runner\lock
+- 交互模式（--interactive）在真实控制台窗口可用；IDE 内置终端不是真 tty，
+  工具会打印警告，请换 Windows Terminal / cmd / PowerShell 窗口。
+- 若报 rsync 相关错误，先确认 `rsync --version` 能跑，且用的是 MSYS2 或
+  cwRsync 的 rsync.exe（Git for Windows 默认不带 rsync）
 
 依赖
 ----

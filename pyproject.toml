@@ -11,7 +11,7 @@ keywords = ["remote-build", "ssh", "rsync", "toolchain"]
 classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3 :: Only",
-    "Operating System :: POSIX :: Linux",
+    "Operating System :: OS Independent",
     "Environment :: Console",
 ]
 

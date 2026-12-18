@@ -28,7 +28,7 @@ def init_config(path: Path, host: str, port: int, force: bool) -> int:
     if path.exists() and not force:
         print(f"配置文件已存在: {path}（用 --force 覆盖）")
         return 1
-    path.write_text(render_template(host, port), encoding="utf-8")
+    path.write_text(render_template(host, port), encoding="utf-8", newline="\n")
     print(f"已生成: {path}")
     print("下一步：")
     print(f"  1. 编辑 {path.name}，把 host 改成真实的 SSH 目标")
